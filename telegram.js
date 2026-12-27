@@ -84,62 +84,74 @@
     preview: preview,
     toast: toast,
 
-    // Build the capture control group for a given mode.
-    // getCanvas() must return a canvas that already holds the composited
-    // video + overlay for the active mode (called at grab time).
+    // One merged button, no preview: a quick tap takes a photo and sends it
+    // straight to Telegram; press-and-hold records a clip and sends it on
+    // release. getCanvas() returns the composited video+overlay canvas.
     mountControls: function (containerId, getCanvas, caption) {
       var host = document.getElementById(containerId);
       if (!host) { host = document.body; }
       var group = document.createElement("div");
       group.className = "hk-cap-group";
 
-      var photoBtn = document.createElement("button");
-      photoBtn.className = "hk-btn hk-cap";
-      photoBtn.textContent = "📷 عکس";
+      var btn = document.createElement("button");
+      btn.className = "hk-btn hk-cap hk-one";
+      btn.textContent = "📷 ارسال به تلگرام";
+      btn.title = "تک‌ضرب: عکس و ارسال • نگه‌داشتن: ضبط و ارسال";
 
-      var recBtn = document.createElement("button");
-      recBtn.className = "hk-btn hk-cap";
-      recBtn.textContent = "⏺ ضبط";
+      var recorder = null, chunks = [], holdTimer = null, recording = false, HOLD = 320;
 
-      var recorder = null, chunks = [];
-
-      photoBtn.addEventListener("click", function () {
+      function snapAndSend() {
         try {
           var c = getCanvas();
           if (!c) { toast("فریم در دسترس نیست", false); return; }
           c.toBlob(function (b) {
-            if (b) preview(b, false, caption);
+            if (b) { toast("در حال ارسال…", true); window.Harksend.sendPhoto(b, caption); }
             else toast("گرفتن عکس ناموفق بود", false);
           }, "image/jpeg", 0.9);
         } catch (e) { toast("گرفتن عکس ناموفق بود", false); }
-      });
+      }
 
-      recBtn.addEventListener("click", function () {
-        if (recorder && recorder.state === "recording") {
-          recorder.stop();
-          return;
-        }
+      function startRec() {
         try {
           var c = getCanvas();
-          if (!c || !c.captureStream) { toast("ضبط پشتیبانی نمی‌شود", false); return; }
+          if (!c || !c.captureStream) { snapAndSend(); return; }
           var stream = c.captureStream(24);
           chunks = [];
           recorder = new MediaRecorder(stream, { mimeType: "video/webm" });
           recorder.ondataavailable = function (ev) { if (ev.data && ev.data.size) chunks.push(ev.data); };
           recorder.onstop = function () {
-            recBtn.textContent = "⏺ ضبط";
-            recBtn.classList.remove("hk-rec-on");
+            btn.classList.remove("hk-rec-on");
             var blob = new Blob(chunks, { type: "video/webm" });
-            if (blob.size) preview(blob, true, caption);
+            if (blob.size) { toast("در حال ارسال…", true); window.Harksend.sendVideo(blob, caption); }
           };
           recorder.start();
-          recBtn.textContent = "⏹ توقف";
-          recBtn.classList.add("hk-rec-on");
+          recording = true;
+          btn.classList.add("hk-rec-on");
+          btn.textContent = "⏺ در حال ضبط… رها کن";
         } catch (e) { toast("ضبط ناموفق بود", false); }
-      });
+      }
 
-      group.appendChild(photoBtn);
-      group.appendChild(recBtn);
+      function stopRec() {
+        if (recorder && recorder.state === "recording") recorder.stop();
+        recording = false;
+        btn.textContent = "📷 ارسال به تلگرام";
+      }
+
+      function down(e) {
+        e.preventDefault();
+        holdTimer = setTimeout(function () { holdTimer = null; startRec(); }, HOLD);
+      }
+      function up(e) {
+        e.preventDefault();
+        if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; snapAndSend(); return; }
+        if (recording) stopRec();
+      }
+      btn.addEventListener("pointerdown", down);
+      btn.addEventListener("pointerup", up);
+      btn.addEventListener("pointercancel", function () { if (holdTimer){clearTimeout(holdTimer);holdTimer=null;} if (recording) stopRec(); });
+      btn.addEventListener("pointerleave", function () { if (recording) stopRec(); });
+
+      group.appendChild(btn);
       host.appendChild(group);
       return group;
     }
