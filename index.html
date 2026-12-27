@@ -146,6 +146,21 @@ input[type=range]{accent-color:var(--line);flex:1;min-width:80px}
 footer{padding:7px 14px;font-size:12px;color:var(--txt2);border-top:1px solid var(--line-faint);background:rgba(3,8,12,.92);text-align:center;z-index:20}
 @media (max-width:560px){.bar{flex-wrap:wrap}.bar h1{font-size:16px}.tabs button{padding:8px 10px;font-size:13px}.status{order:3;width:100%}}
 </style>
+<style>
+/* Harksend consensual capture UI */
+.hk-cap-group{position:absolute;bottom:88px;left:12px;display:flex;gap:8px;z-index:40}
+.hk-btn{min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line,#1b3b47);background:rgba(3,10,14,.92);color:#dff6ff;font-family:inherit;font-size:14px;cursor:pointer}
+.hk-cap{backdrop-filter:blur(4px)}
+.hk-rec-on{background:#5a0f12;border-color:#ff5a5f;color:#ffdede}
+.hk-preview{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.82);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px}
+.hk-preview-media{max-width:92vw;max-height:68vh;border:1px solid #1b3b47;border-radius:12px;background:#000}
+.hk-preview-row{display:flex;gap:12px}
+.hk-btn-send{background:#0c3b2a;border-color:#2fd08a;color:#d6ffe9}
+.hk-btn-cancel{background:#14202a}
+.hk-toast{position:fixed;left:50%;bottom:120px;transform:translateX(-50%);z-index:300;padding:10px 16px;border-radius:12px;font-size:14px;color:#fff;opacity:0;transition:opacity .25s;pointer-events:none}
+.hk-toast-ok{background:#0c3b2a;border:1px solid #2fd08a}
+.hk-toast-err{background:#5a0f12;border:1px solid #ff5a5f}
+</style>
 </head>
 <body>
 <header class="bar">
@@ -225,7 +240,7 @@ footer{padding:7px 14px;font-size:12px;color:var(--txt2);border-top:1px solid va
   </section>
 </main>
 
-<footer>پردازش کاملاً روی دستگاه انجام می‌شود؛ تصویر دوربین از دستگاه خارج نمی‌شود.</footer>
+<footer>پردازش روی دستگاه انجام می‌شود؛ فقط عکس/ویدیویی که خودتان دکمه‌ی ارسال را بزنید به تلگرام فرستاده می‌شود.</footer>
 
 <script>
 // Shared: tab switching + status chips (classic script, runs first)
@@ -278,7 +293,40 @@ footer{padding:7px 14px;font-size:12px;color:var(--txt2);border-top:1px solid va
   window.addEventListener('error', e => { console.warn(e.message); });
 })();
 </script>
+<script src="telegram.js"></script>
 <script src="skull.js"></script>
 <script src="scan.js"></script>
+<script>
+// Mount consensual capture controls for both modes.
+(function(){
+  function off(){ var c=document.createElement('canvas'); return c; }
+  var skCanvas=off(), scCanvas=off();
+  function drawSkull(){
+    var v=document.getElementById('sk-video'), g=document.getElementById('sk-canvas');
+    var w=(g&&g.width)||(v&&v.videoWidth)||1280, h=(g&&g.height)||(v&&v.videoHeight)||720;
+    if(!w||!h) return null;
+    skCanvas.width=w; skCanvas.height=h;
+    var ctx=skCanvas.getContext('2d'); ctx.clearRect(0,0,w,h);
+    if(v&&v.videoWidth){ ctx.save(); ctx.translate(w,0); ctx.scale(-1,1); // video is CSS-mirrored
+      try{ctx.drawImage(v,0,0,w,h);}catch(e){} ctx.restore(); }
+    if(g){ try{ctx.drawImage(g,0,0,w,h);}catch(e){} }
+    return skCanvas;
+  }
+  function drawScan(){
+    var v=document.getElementById('sc-video'), img=document.getElementById('sc-img');
+    var src=(v&&v.videoWidth)?v:((img&&!img.classList.contains('hidden')&&img.naturalWidth)?img:null);
+    if(!src) return null;
+    var w=src.videoWidth||src.naturalWidth, h=src.videoHeight||src.naturalHeight;
+    scCanvas.width=w; scCanvas.height=h;
+    var ctx=scCanvas.getContext('2d'); ctx.clearRect(0,0,w,h);
+    try{ctx.drawImage(src,0,0,w,h);}catch(e){}
+    return scCanvas;
+  }
+  if(window.Harksend){
+    try{ Harksend.mountControls('sk-stage', drawSkull, 'اسکنر — جمجمه AR'); }catch(e){}
+    try{ Harksend.mountControls('sc-stage', drawScan, 'اسکنر — اسکن محیط'); }catch(e){}
+  }
+})();
+</script>
 </body>
 </html>
